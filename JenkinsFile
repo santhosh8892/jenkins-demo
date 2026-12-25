@@ -1,7 +1,7 @@
 @Library('devops-shared-library@main') _
 
 javaPipeline(
-    appName: 'params.appname',
+    appName: params.appname ?: 'jenkins-demo',
     awsRegion: 'ap-southeast-2',
     ecrRegistry: '538116018366.dkr.ecr.ap-southeast-2.amazonaws.com'
 )
