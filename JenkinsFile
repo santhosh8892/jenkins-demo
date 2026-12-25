@@ -33,12 +33,14 @@ pipeline {
 
         stage('Build') {
             steps {
+                echo 'Building Java application'
                 sh 'mvn clean compile'
             }
         }
 
         stage('Unit Test') {
             steps {
+                echo 'Executing unit tests'
                 sh 'mvn test'
             }
 
@@ -49,8 +51,39 @@ pipeline {
             }
         }
 
+        stage('SonarQube Connectivity') {
+            steps {
+                withSonarQubeEnv('SonarQube') {
+                    sh '''
+                        echo "Checking SonarQube connectivity"
+
+                        curl -fsS --max-time 10 \
+                        "$SONAR_HOST_URL/api/system/status" \
+                        | grep -Eq '"status"[[:space:]]*:[[:space:]]*"UP"'
+
+                        echo "SonarQube is accessible"
+                    '''
+                }
+            }
+        }
+
+        stage('SonarQube Analysis and Quality Gate') {
+            steps {
+                withSonarQubeEnv('SonarQube') {
+                    sh '''
+                        mvn sonar:sonar \
+                          -Dsonar.projectKey=$APP_NAME \
+                          -Dsonar.projectName=$APP_NAME \
+                          -Dsonar.qualitygate.wait=true \
+                          -Dsonar.qualitygate.timeout=300
+                    '''
+                }
+            }
+        }
+
         stage('Package') {
             steps {
+                echo 'Creating JAR file'
                 sh 'mvn package -DskipTests'
             }
         }
@@ -90,9 +123,20 @@ pipeline {
             echo 'Pipeline failed'
         }
 
+        unstable {
+            echo 'Pipeline is unstable'
+        }
+
+        aborted {
+            echo 'Pipeline was aborted'
+        }
+
         always {
+            echo "Application: ${env.APP_NAME}"
             echo "Build Number: ${env.BUILD_NUMBER}"
             echo "Agent: ${env.NODE_NAME}"
+            echo "Build URL: ${env.BUILD_URL}"
+            echo "Environment: ${params.ENVIRONMENT}"
         }
     }
 }
