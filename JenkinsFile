@@ -4,8 +4,9 @@ pipeline {
 
     environment {
         APP_NAME = 'jenkins-demo'
-        AWS_REGION = 'us-east-1'
-        ECR_REGISTRY = '123456789012.dkr.ecr.us-east-1.amazonaws.com'
+        AWS_REGION = 'ap-southeast-2'
+        ECR_REGISTRY = '538116018366.dkr.ecr.ap-southeast-2.amazonaws.com'
+        ECR = '538116018366.dkr.ecr.ap-southeast-2.amazonaws.com/jenkins-demo'
     }
 
     options {
@@ -58,22 +59,28 @@ pipeline {
         stage('Docker and ECR') {
 
             agent {
-                label 'windows-trivy'
+                label 'built-in'
             }
 
             stages {
 
+                stage('Unstash Files') {
+                    steps {
+                        deleteDir()
+                        unstash 'build'
+                        bat 'dir'
+                    }
+                }
+
                 stage('Docker Build') {
                     steps {
-                        unstash 'build'
-
-                        bat 'docker build -t %APP_NAME%:%BUILD_NUMBER% .'
+                        bat 'docker build -t %ECR%:%BUILD_NUMBER% .'
                     }
                 }
 
                 stage('Trivy Scan') {
                     steps {
-                        bat 'trivy image --severity HIGH,CRITICAL --exit-code 1 %APP_NAME%:%BUILD_NUMBER%'
+                        bat 'trivy image --severity HIGH,CRITICAL --exit-code 1 %ECR%:%BUILD_NUMBER%'
                     }
                 }
 
@@ -85,9 +92,7 @@ pipeline {
 
                 stage('Docker Push') {
                     steps {
-                        bat 'docker tag %APP_NAME%:%BUILD_NUMBER% %ECR_REGISTRY%/%APP_NAME%:%BUILD_NUMBER%'
-
-                        bat 'docker push %ECR_REGISTRY%/%APP_NAME%:%BUILD_NUMBER%'
+                        bat 'docker push %ECR%:%BUILD_NUMBER%'
                     }
                 }
             }
@@ -97,6 +102,7 @@ pipeline {
     post {
         success {
             echo 'CI Pipeline Successful'
+            echo "Docker Image: ${env.ECR}:${env.BUILD_NUMBER}"
         }
 
         failure {
