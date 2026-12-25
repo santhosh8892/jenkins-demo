@@ -53,9 +53,10 @@ pipeline {
 
         stage('SonarQube Connectivity') {
             steps {
-                withSonarQubeEnv('SonarQube') {
+                withSonarQubeEnv() {
                     sh '''
                         echo "Checking SonarQube connectivity"
+                        echo "SonarQube URL: $SONAR_HOST_URL"
 
                         curl -fsS --max-time 10 \
                         "$SONAR_HOST_URL/api/system/status" \
