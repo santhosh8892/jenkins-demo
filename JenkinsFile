@@ -1,184 +1,106 @@
 pipeline {
 
-    agent {
-        label 'ec2'
-    }
+    agent none
 
     environment {
         APP_NAME = 'jenkins-demo'
-    }
-
-    parameters {
-        choice(
-            name: 'ENVIRONMENT',
-            choices: ['dev', 'qa', 'prod'],
-            description: 'Select environment'
-        )
+        AWS_REGION = 'us-east-1'
+        ECR_REGISTRY = '123456789012.dkr.ecr.us-east-1.amazonaws.com'
     }
 
     options {
-        timestamps()
-        timeout(time: 15, unit: 'MINUTES')
-        disableConcurrentBuilds()
         skipDefaultCheckout(true)
     }
 
     stages {
 
-        stage('Checkout') {
-            steps {
-                echo 'Checking out source code from GitHub'
+        stage('Build and SonarQube') {
 
-                checkout scm
-
-                sh '''
-                    git log -1 --oneline
-                    pwd
-                    ls -la
-                '''
+            agent {
+                label 'ec2'
             }
-        }
 
-        stage('Build') {
-            steps {
-                echo 'Building Java application'
+            stages {
 
-                sh 'mvn clean compile'
-            }
-        }
+                stage('Checkout') {
+                    steps {
+                        checkout scm
+                    }
+                }
 
-        stage('Unit Test and Code Coverage') {
-            steps {
-                echo 'Executing unit tests with JaCoCo'
+                stage('Maven Build') {
+                    steps {
+                        sh 'mvn clean verify'
+                    }
+                }
 
-                sh '''
-                mvn test jacoco:report
+                stage('SonarQube Scan') {
+                    steps {
+                        withSonarQubeEnv('sonar-server') {
+                            sh '''
+                                mvn org.sonarsource.scanner.maven:sonar-maven-plugin:5.5.0.6356:sonar \
+                                -Dsonar.projectKey=$APP_NAME \
+                                -Dsonar.qualitygate.wait=true
+                            '''
+                        }
+                    }
+                }
 
-                echo "Validating coverage report"
-
-                test -s target/site/jacoco/jacoco.xml
-
-                ls -lh target/site/jacoco/
-            '''
-        }
-
-    post {
-        always {
-            junit 'target/surefire-reports/*.xml'
-
-            archiveArtifacts(
-                artifacts: 'target/site/jacoco/**',
-                allowEmptyArchive: true
-            )
-        }
-    }
-}
-        stage('SonarQube Connectivity') {
-            steps {
-                withSonarQubeEnv(
-                    installationName: 'sonar-server'
-                ) {
-                    sh '''
-                        echo "Checking SonarQube connectivity"
-                        echo "SonarQube URL: $SONAR_HOST_URL"
-
-                        if curl -fsS --max-time 10 \
-                            "$SONAR_HOST_URL/api/system/status" \
-                            | grep -Eq '"status"[[:space:]]*:[[:space:]]*"UP"'
-                        then
-                            echo "SonarQube is accessible and running"
-                        else
-                            echo "SonarQube connectivity failed"
-                            echo "Check SonarQube server and SSH tunnel"
-                            exit 1
-                        fi
-                    '''
+                stage('Stash Files') {
+                    steps {
+                        stash name: 'build',
+                              includes: 'target/*.jar,Dockerfile'
+                    }
                 }
             }
         }
 
-        stage('SonarQube Analysis and Quality Gate') {
-            steps {
-                withSonarQubeEnv(
-                    installationName: 'sonar-server'
-                ) {
-                    sh '''
-                        echo "Starting SonarQube analysis"
+        stage('Docker and ECR') {
 
-                        mvn -U org.sonarsource.scanner.maven:sonar-maven-plugin:5.5.0.6356:sonar \
-                        -Dsonar.projectKey=$APP_NAME \
-                        -Dsonar.projectName=$APP_NAME \
-                        -Dsonar.qualitygate.wait=true \
-                        -Dsonar.qualitygate.timeout=300
+            agent {
+                label 'windows-trivy'
+            }
 
-                        echo "SonarQube Quality Gate passed"
-                    '''
+            stages {
+
+                stage('Docker Build') {
+                    steps {
+                        unstash 'build'
+
+                        bat 'docker build -t %APP_NAME%:%BUILD_NUMBER% .'
+                    }
                 }
-            }
-        }
 
-        stage('Package') {
-            steps {
-                echo 'Creating JAR file'
-
-                sh 'mvn package -DskipTests'
-
-                sh 'ls -lh target/*.jar'
-            }
-        }
-
-        stage('Archive Artifact') {
-            steps {
-                echo 'Archiving JAR artifact'
-
-                archiveArtifacts(
-                    artifacts: 'target/*.jar',
-                    fingerprint: true
-                )
-            }
-        }
-
-        stage('Deploy') {
-            when {
-                expression {
-                    return params.ENVIRONMENT == 'dev'
+                stage('Trivy Scan') {
+                    steps {
+                        bat 'trivy image --severity HIGH,CRITICAL --exit-code 1 %APP_NAME%:%BUILD_NUMBER%'
+                    }
                 }
-            }
 
-            steps {
-                echo "Deploying ${env.APP_NAME}"
-                echo "Environment: ${params.ENVIRONMENT}"
+                stage('ECR Login') {
+                    steps {
+                        bat 'aws ecr get-login-password --region %AWS_REGION% | docker login --username AWS --password-stdin %ECR_REGISTRY%'
+                    }
+                }
 
-                sh 'java -cp target/jenkins-demo-1.0.0.jar App'
+                stage('Docker Push') {
+                    steps {
+                        bat 'docker tag %APP_NAME%:%BUILD_NUMBER% %ECR_REGISTRY%/%APP_NAME%:%BUILD_NUMBER%'
+
+                        bat 'docker push %ECR_REGISTRY%/%APP_NAME%:%BUILD_NUMBER%'
+                    }
+                }
             }
         }
     }
 
     post {
-
         success {
-            echo 'Pipeline completed successfully'
+            echo 'CI Pipeline Successful'
         }
 
         failure {
-            echo 'Pipeline failed'
-            echo 'Please check the console logs'
-        }
-
-        unstable {
-            echo 'Pipeline is unstable'
-        }
-
-        aborted {
-            echo 'Pipeline was aborted'
-        }
-
-        always {
-            echo "Application: ${env.APP_NAME}"
-            echo "Build Number: ${env.BUILD_NUMBER}"
-            echo "Agent: ${env.NODE_NAME}"
-            echo "Build URL: ${env.BUILD_URL}"
-            echo "Environment: ${params.ENVIRONMENT}"
+            echo 'CI Pipeline Failed'
         }
     }
 }
