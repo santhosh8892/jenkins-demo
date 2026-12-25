@@ -93,11 +93,11 @@ pipeline {
                     sh '''
                         echo "Starting SonarQube analysis"
 
-                        mvn sonar:sonar \
-                          -Dsonar.projectKey=$APP_NAME \
-                          -Dsonar.projectName=$APP_NAME \
-                          -Dsonar.qualitygate.wait=true \
-                          -Dsonar.qualitygate.timeout=300
+                        mvn -U org.sonarsource.scanner.maven:sonar-maven-plugin:5.5.0.6356:sonar \
+                        -Dsonar.projectKey=$APP_NAME \
+                        -Dsonar.projectName=$APP_NAME \
+                        -Dsonar.qualitygate.wait=true \
+                        -Dsonar.qualitygate.timeout=300
 
                         echo "SonarQube Quality Gate passed"
                     '''
