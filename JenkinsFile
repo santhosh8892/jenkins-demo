@@ -8,6 +8,8 @@ pipeline {
         ECR_REGISTRY = '538116018366.dkr.ecr.ap-southeast-2.amazonaws.com'
         ECR = '538116018366.dkr.ecr.ap-southeast-2.amazonaws.com/jenkins-demo'
         TRIVY = 'C:\\Users\\santh\\AppData\\Local\\Microsoft\\WinGet\\Packages\\AquaSecurity.Trivy_Microsoft.Winget.Source_8wekyb3d8bbwe\\trivy.exe'
+        AWS_CLI = 'C:\\Users\\santh\\AppData\\Local\\Programs\\Amazon\\AWSCLIV2\\aws.exe'
+
     }
 
     options {
@@ -89,7 +91,7 @@ pipeline {
 
                 stage('ECR Login') {
                     steps {
-                        bat 'aws ecr get-login-password --region %AWS_REGION% | docker login --username AWS --password-stdin %ECR_REGISTRY%'
+                        bat '"%AWS_CLI%" ecr get-login-password --region %AWS_REGION% | docker login --username AWS --password-stdin %ECR_REGISTRY%'
                     }
                 }
 
