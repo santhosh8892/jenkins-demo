@@ -7,6 +7,7 @@ pipeline {
         AWS_REGION = 'ap-southeast-2'
         ECR_REGISTRY = '538116018366.dkr.ecr.ap-southeast-2.amazonaws.com'
         ECR = '538116018366.dkr.ecr.ap-southeast-2.amazonaws.com/jenkins-demo'
+        TRIVY = 'C:\\Users\\santh\\AppData\\Local\\Microsoft\\WinGet\\Packages\\AquaSecurity.Trivy_Microsoft.Winget.Source_8wekyb3d8bbwe\\trivy.exe'
     }
 
     options {
@@ -80,8 +81,9 @@ pipeline {
 
                 stage('Trivy Scan') {
                     steps {
-                        bat 'C:\\Users\\santh\\AppData\\Local\\Microsoft\\WinGet\\Packages\\AquaSecurity.Trivy_Microsoft.Winget.Source_8wekyb3d8bbwe\\trivy.exe" image --severity HIGH,CRITICAL --exit-code 1 %ECR%:%BUILD_NUMBER%
-'
+                        bat '"%TRIVY%" --version'
+
+                        bat '"%TRIVY%" image --image-src docker --severity HIGH,CRITICAL --exit-code 1 %ECR%:%BUILD_NUMBER%'
                     }
                 }
 
@@ -101,6 +103,7 @@ pipeline {
     }
 
     post {
+
         success {
             echo 'CI Pipeline Successful'
             echo "Docker Image: ${env.ECR}:${env.BUILD_NUMBER}"
