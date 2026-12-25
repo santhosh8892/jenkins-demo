@@ -27,15 +27,22 @@ pipeline {
 
         stage('Checkout') {
             steps {
-                echo 'Checking out source code'
+                echo 'Checking out source code from GitHub'
+
                 checkout scm
-                sh 'git log -1 --oneline'
+
+                sh '''
+                    git log -1 --oneline
+                    pwd
+                    ls -la
+                '''
             }
         }
 
         stage('Build') {
             steps {
                 echo 'Building Java application'
+
                 sh 'mvn clean compile'
             }
         }
@@ -43,6 +50,7 @@ pipeline {
         stage('Unit Test') {
             steps {
                 echo 'Executing unit tests'
+
                 sh 'mvn test'
             }
 
@@ -55,7 +63,9 @@ pipeline {
 
         stage('SonarQube Connectivity') {
             steps {
-                withSonarQubeEnv() {
+                withSonarQubeEnv(
+                    installationName: 'sonar-server'
+                ) {
                     sh '''
                         echo "Checking SonarQube connectivity"
                         echo "SonarQube URL: $SONAR_HOST_URL"
@@ -77,7 +87,9 @@ pipeline {
 
         stage('SonarQube Analysis and Quality Gate') {
             steps {
-                withSonarQubeEnv() {
+                withSonarQubeEnv(
+                    installationName: 'sonar-server'
+                ) {
                     sh '''
                         echo "Starting SonarQube analysis"
 
@@ -96,12 +108,17 @@ pipeline {
         stage('Package') {
             steps {
                 echo 'Creating JAR file'
+
                 sh 'mvn package -DskipTests'
+
+                sh 'ls -lh target/*.jar'
             }
         }
 
         stage('Archive Artifact') {
             steps {
+                echo 'Archiving JAR artifact'
+
                 archiveArtifacts(
                     artifacts: 'target/*.jar',
                     fingerprint: true
@@ -133,6 +150,7 @@ pipeline {
 
         failure {
             echo 'Pipeline failed'
+            echo 'Please check the console logs'
         }
 
         unstable {
