@@ -47,20 +47,32 @@ pipeline {
             }
         }
 
-        stage('Unit Test') {
+        stage('Unit Test and Code Coverage') {
             steps {
-                echo 'Executing unit tests'
+                echo 'Executing unit tests with JaCoCo'
 
-                sh 'mvn test'
-            }
+                sh '''
+                mvn test jacoco:report
 
-            post {
-                always {
-                    junit 'target/surefire-reports/*.xml'
-                }
-            }
+                echo "Validating coverage report"
+
+                test -s target/site/jacoco/jacoco.xml
+
+                ls -lh target/site/jacoco/
+            '''
         }
 
+    post {
+        always {
+            junit 'target/surefire-reports/*.xml'
+
+            archiveArtifacts(
+                artifacts: 'target/site/jacoco/**',
+                allowEmptyArchive: true
+            )
+        }
+    }
+}
         stage('SonarQube Connectivity') {
             steps {
                 withSonarQubeEnv(
