@@ -80,7 +80,8 @@ pipeline {
 
                 stage('Trivy Scan') {
                     steps {
-                        bat 'trivy image --severity HIGH,CRITICAL --exit-code 1 %ECR%:%BUILD_NUMBER%'
+                        bat 'C:\\Users\\santh\\AppData\\Local\\Microsoft\\WinGet\\Packages\\AquaSecurity.Trivy_Microsoft.Winget.Source_8wekyb3d8bbwe\\trivy.exe" image --severity HIGH,CRITICAL --exit-code 1 %ECR%:%BUILD_NUMBER%
+'
                     }
                 }
 
