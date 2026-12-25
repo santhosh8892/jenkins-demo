@@ -27,7 +27,9 @@ pipeline {
 
         stage('Checkout') {
             steps {
+                echo 'Checking out source code'
                 checkout scm
+                sh 'git log -1 --oneline'
             }
         }
 
@@ -58,11 +60,16 @@ pipeline {
                         echo "Checking SonarQube connectivity"
                         echo "SonarQube URL: $SONAR_HOST_URL"
 
-                        curl -fsS --max-time 10 \
-                        "$SONAR_HOST_URL/api/system/status" \
-                        | grep -Eq '"status"[[:space:]]*:[[:space:]]*"UP"'
-
-                        echo "SonarQube is accessible"
+                        if curl -fsS --max-time 10 \
+                            "$SONAR_HOST_URL/api/system/status" \
+                            | grep -Eq '"status"[[:space:]]*:[[:space:]]*"UP"'
+                        then
+                            echo "SonarQube is accessible and running"
+                        else
+                            echo "SonarQube connectivity failed"
+                            echo "Check SonarQube server and SSH tunnel"
+                            exit 1
+                        fi
                     '''
                 }
             }
@@ -70,13 +77,17 @@ pipeline {
 
         stage('SonarQube Analysis and Quality Gate') {
             steps {
-                withSonarQubeEnv('SonarQube') {
+                withSonarQubeEnv() {
                     sh '''
+                        echo "Starting SonarQube analysis"
+
                         mvn sonar:sonar \
                           -Dsonar.projectKey=$APP_NAME \
                           -Dsonar.projectName=$APP_NAME \
                           -Dsonar.qualitygate.wait=true \
                           -Dsonar.qualitygate.timeout=300
+
+                        echo "SonarQube Quality Gate passed"
                     '''
                 }
             }
