@@ -1,0 +1,98 @@
+pipeline {
+
+    agent {
+        label 'ec2'
+    }
+
+    environment {
+        APP_NAME = 'jenkins-demo'
+    }
+
+    parameters {
+        choice(
+            name: 'ENVIRONMENT',
+            choices: ['dev', 'qa', 'prod'],
+            description: 'Select environment'
+        )
+    }
+
+    options {
+        timestamps()
+        timeout(time: 15, unit: 'MINUTES')
+        disableConcurrentBuilds()
+        skipDefaultCheckout(true)
+    }
+
+    stages {
+
+        stage('Checkout') {
+            steps {
+                checkout scm
+            }
+        }
+
+        stage('Build') {
+            steps {
+                sh 'mvn clean compile'
+            }
+        }
+
+        stage('Unit Test') {
+            steps {
+                sh 'mvn test'
+            }
+
+            post {
+                always {
+                    junit 'target/surefire-reports/*.xml'
+                }
+            }
+        }
+
+        stage('Package') {
+            steps {
+                sh 'mvn package -DskipTests'
+            }
+        }
+
+        stage('Archive Artifact') {
+            steps {
+                archiveArtifacts(
+                    artifacts: 'target/*.jar',
+                    fingerprint: true
+                )
+            }
+        }
+
+        stage('Deploy') {
+            when {
+                expression {
+                    return params.ENVIRONMENT == 'dev'
+                }
+            }
+
+            steps {
+                echo "Deploying ${env.APP_NAME}"
+                echo "Environment: ${params.ENVIRONMENT}"
+
+                sh 'java -cp target/jenkins-demo-1.0.0.jar App'
+            }
+        }
+    }
+
+    post {
+
+        success {
+            echo 'Pipeline completed successfully'
+        }
+
+        failure {
+            echo 'Pipeline failed'
+        }
+
+        always {
+            echo "Build Number: ${env.BUILD_NUMBER}"
+            echo "Agent: ${env.NODE_NAME}"
+        }
+    }
+}
